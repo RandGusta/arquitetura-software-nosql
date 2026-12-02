@@ -1,9 +1,16 @@
-@baseUrl = http://localhost:3000
 @pedidoId = SUBSTITUA_PELO_ID_DO_PEDIDO
 @entregaId = SUBSTITUA_PELO_ID_DA_ENTREGA
 
+### pedido
+POST http://localhost:3000/pedidos
+Content-Type: application/json
+
+{
+  "produtoId": 1,
+  "quantidade": 2
+}
 ### Criar entrega (copie o _id retornado por POST /pedidos)
-POST {{baseUrl}}/entregas
+POST http://localhost:3000/entregas
 Content-Type: application/json
 
 {
@@ -12,16 +19,16 @@ Content-Type: application/json
 }
 
 ### Listar entregas
-GET {{baseUrl}}/entregas
+GET http://localhost:3000/entregas
 
 ### Consultar entrega
-GET {{baseUrl}}/entregas/{{entregaId}}
+GET http://localhost:3000/entregas/{{entregaId}}
 
 ### Consultar entrega por pedido
-GET {{baseUrl}}/entregas/pedido/{{pedidoId}}
+GET http://localhost:3000/entregas/pedido/{{pedidoId}}
 
 ### Repetir cadastro do mesmo pedido retorna 409
-POST {{baseUrl}}/entregas
+POST http://localhost:3000/entregas
 Content-Type: application/json
 
 {
@@ -30,7 +37,7 @@ Content-Type: application/json
 }
 
 ### Atualizar status
-PATCH {{baseUrl}}/entregas/{{entregaId}}/status
+PATCH http://localhost:3000/entregas/{{entregaId}}/status
 Content-Type: application/json
 
 {
@@ -38,7 +45,7 @@ Content-Type: application/json
 }
 
 ### Atualizar status usando o método da referência
-PUT {{baseUrl}}/entregas/{{entregaId}}/status
+PUT http://localhost:3000/entregas/{{entregaId}}/status
 Content-Type: application/json
 
 {
