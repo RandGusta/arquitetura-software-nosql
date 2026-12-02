@@ -11,4 +11,4 @@ Content-Type: application/json
 }
 
 ### Buscar pedido por ID
-GET http://localhost:3002/pedidos/1
+GET http://localhost:3002/pedidos/SUBSTITUA_PELO_ID_DO_PEDIDO

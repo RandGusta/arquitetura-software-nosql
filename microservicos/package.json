@@ -1,0 +1,19 @@
+{
+  "name": "microservicos-integracao",
+  "private": true,
+  "scripts": {
+    "test": "npm --prefix pedidos test && npm --prefix entregas test && npm run test:integration",
+    "test:integration": "node --test test/*.test.js"
+  },
+  "devDependencies": {
+    "mongodb-memory-server": "^11.4.0"
+  },
+  "config": {
+    "mongodbMemoryServer": {
+      "version": "8.2.6"
+    }
+  },
+  "engines": {
+    "node": ">=20.19.0"
+  }
+}

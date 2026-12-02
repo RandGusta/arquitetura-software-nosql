@@ -1,0 +1,91 @@
+# Demonstração para VS Code com a extensão REST Client (Huachao Mao).
+# Com os containers iniciados, clique em Send Request em cada etapa, na ordem.
+# As etapas 2, 4 e 6 guardam os IDs das respostas automaticamente.
+# Para repetir a apresentação, execute novamente a sequência desde a etapa 1.
+# Este arquivo cria dados de demonstração nos bancos em execução.
+
+@baseUrl = http://localhost:3000
+@produtoId = {{criarProduto.response.body.$.id}}
+@pedidoId = {{criarPedido.response.body.$._id}}
+@entregaId = {{criarEntrega.response.body.$._id}}
+
+### 1. Listar produtos pelo Gateway — esperado: 200 e um array
+GET {{baseUrl}}/produtos
+
+### 2. Criar produto no PostgreSQL — esperado: 201 e id numérico
+# @name criarProduto
+POST {{baseUrl}}/produtos
+Content-Type: application/json
+
+{
+  "nome": "Teclado - demonstracao NoSQL",
+  "preco": 150
+}
+
+### 3. Listar pedidos — esperado: 200 e um array
+GET {{baseUrl}}/pedidos
+
+### 4. Criar pedido no MongoDB — esperado: 201, _id textual e total 300
+# @name criarPedido
+POST {{baseUrl}}/pedidos
+Content-Type: application/json
+
+{
+  "produtoId": {{produtoId}},
+  "quantidade": 2
+}
+
+### 5. Consultar o pedido criado — esperado: 200 e o mesmo _id
+GET {{baseUrl}}/pedidos/{{pedidoId}}
+
+### 6. Criar entrega no MongoDB — esperado: 201, PREPARANDO e codigo_rastreio
+# @name criarEntrega
+POST {{baseUrl}}/entregas
+Content-Type: application/json
+
+{
+  "pedidoId": "{{pedidoId}}",
+  "endereco": "Rua das Flores, 123, Centro"
+}
+
+### 7. Listar entregas — esperado: 200 e a entrega criada no array
+GET {{baseUrl}}/entregas
+
+### 8. Consultar entrega pelo ID — esperado: 200 e o mesmo codigo_rastreio
+GET {{baseUrl}}/entregas/{{entregaId}}
+
+### 9. Consultar entrega pelo pedido — esperado: 200 e a mesma entrega
+GET {{baseUrl}}/entregas/pedido/{{pedidoId}}
+
+### 10. Atualizar status — esperado: 200 e status EM_TRANSITO
+PUT {{baseUrl}}/entregas/{{entregaId}}/status
+Content-Type: application/json
+
+{
+  "status": "EM_TRANSITO"
+}
+
+### 11. Consultar após atualizar — esperado: EM_TRANSITO, mesmo pedido e rastreio
+# Para provar persistência: reinicie os containers e repita APENAS esta etapa e a 5.
+# Mantenha este arquivo aberto para preservar os IDs capturados pelo REST Client.
+GET {{baseUrl}}/entregas/{{entregaId}}
+
+### 12. Tentar outra entrega para o mesmo pedido — esperado: 409
+POST {{baseUrl}}/entregas
+Content-Type: application/json
+
+{
+  "pedidoId": "{{pedidoId}}",
+  "endereco": "Outro endereco, 456"
+}
+
+### 13. Tentar status inválido — esperado: 400, sem alterar a entrega
+PUT {{baseUrl}}/entregas/{{entregaId}}/status
+Content-Type: application/json
+
+{
+  "status": "DESCONHECIDO"
+}
+
+### 14. Confirmar que o status continua EM_TRANSITO — esperado: 200
+GET {{baseUrl}}/entregas/{{entregaId}}

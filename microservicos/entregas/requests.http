@@ -1,0 +1,46 @@
+@baseUrl = http://localhost:3000
+@pedidoId = SUBSTITUA_PELO_ID_DO_PEDIDO
+@entregaId = SUBSTITUA_PELO_ID_DA_ENTREGA
+
+### Criar entrega (copie o _id retornado por POST /pedidos)
+POST {{baseUrl}}/entregas
+Content-Type: application/json
+
+{
+  "pedidoId": "{{pedidoId}}",
+  "endereco": "Rua das Flores, 123, Centro"
+}
+
+### Listar entregas
+GET {{baseUrl}}/entregas
+
+### Consultar entrega
+GET {{baseUrl}}/entregas/{{entregaId}}
+
+### Consultar entrega por pedido
+GET {{baseUrl}}/entregas/pedido/{{pedidoId}}
+
+### Repetir cadastro do mesmo pedido retorna 409
+POST {{baseUrl}}/entregas
+Content-Type: application/json
+
+{
+  "pedido_id": "{{pedidoId}}",
+  "endereco": "Rua das Flores, 123, Centro"
+}
+
+### Atualizar status
+PATCH {{baseUrl}}/entregas/{{entregaId}}/status
+Content-Type: application/json
+
+{
+  "status": "ENVIADO"
+}
+
+### Atualizar status usando o método da referência
+PUT {{baseUrl}}/entregas/{{entregaId}}/status
+Content-Type: application/json
+
+{
+  "status": "ENTREGUE"
+}

@@ -1,191 +1,97 @@
 const express = require("express");
 const axios = require("axios");
-const db = require("./db");
+const mongoose = require("mongoose");
+const connectDB = require("./db");
 
-const app = express();
+const inteiroPositivo = valor => Number.isSafeInteger(valor) && valor > 0;
+const pedidoSchema = new mongoose.Schema({
+    produto_id: { type: Number, required: true, validate: inteiroPositivo },
+    nome_produto: { type: String, required: true },
+    preco_unitario: { type: Number, required: true, min: 0 },
+    quantidade: { type: Number, required: true, validate: inteiroPositivo },
+    total: { type: Number, required: true, min: 0 }
+}, { timestamps: true });
+const Pedido = mongoose.model("Pedido", pedidoSchema);
 
-const PRODUTOS_URL =
-    process.env.PRODUTOS_URL || "http://localhost:3001";
+function criarApp({ model = Pedido, produtosUrl = process.env.PRODUTOS_URL || "http://localhost:3001" } = {}) {
+    const app = express();
+    app.use(express.json());
+    app.use((erro, req, res, next) => {
+        if (erro.type === "entity.parse.failed") return res.status(400).json({ erro: "JSON inválido" });
+        next(erro);
+    });
 
-app.use(express.json());
+    app.get("/pedidos", async (req, res) => {
+        try {
+            res.json(await model.find().sort({ _id: 1 }));
+        } catch (erro) {
+            res.status(500).json({ erro: "Erro ao buscar pedidos" });
+        }
+    });
 
-const pedidos = [];
-
-/*app.get("/pedidos", (req, res) => {
-    res.json(pedidos);
-});*/
-
-app.get("/pedidos", async (req, res) => {
-    try {
-        const resultado = await db.query(
-            "SELECT * FROM pedidos ORDER BY id"
-        );
-
-        res.json(resultado.rows);
-    } catch (erro) {
-        res.status(500).json({
-            erro: "Erro ao buscar pedidos"
-        });
-    }
-});
-
-/*app.post("/pedidos", async (req, res) => {
-    const { produtoId, quantidade } = req.body;
-
-    if (!produtoId || !quantidade || quantidade <= 0) {
-        return res.status(400).json({
-            erro: "produtoId e quantidade válida são obrigatórios"
-        });
-    }
-
-    try {
-        const resposta = await axios.get(
-            `${PRODUTOS_URL}/produtos/${produtoId}`,
-            {
-                timeout: 3000
-            }
-        );
-
-        const produto = resposta.data;
-
-        const pedido = {
-            id: pedidos.length + 1,
-            produto,
-            quantidade,
-            total: produto.preco * quantidade
-        };
-
-        pedidos.push(pedido);
-
-        res.status(201).json(pedido);
-    } catch (erro) {
-        if (erro.response?.status === 404) {
-            return res.status(400).json({
-                erro: "Produto não encontrado"
-            });
+    app.post("/pedidos", async (req, res) => {
+        const { produtoId, quantidade } = req.body || {};
+        if (!inteiroPositivo(produtoId) || !inteiroPositivo(quantidade)) {
+            return res.status(400).json({ erro: "produtoId e quantidade devem ser inteiros positivos" });
         }
 
-        return res.status(503).json({
-            erro: "Serviço de Produtos indisponível"
-        });
-    }
-});*/
-
-app.post("/pedidos", async (req, res) => {
-    const { produtoId, quantidade } = req.body;
-
-    if (!produtoId || !quantidade || quantidade <= 0) {
-        return res.status(400).json({
-            erro: "produtoId e quantidade válida são obrigatórios"
-        });
-    }
-
-    try {
-        const resposta = await axios.get(
-            `${PRODUTOS_URL}/produtos/${produtoId}`,
-            {
-                timeout: 3000
+        let produto;
+        try {
+            const resposta = await axios.get(`${produtosUrl}/produtos/${produtoId}`, { timeout: 3000 });
+            produto = resposta.data;
+            // PostgreSQL retorna NUMERIC como texto. Valida o contrato antes de persistir.
+            if (produto?.id !== produtoId || typeof produto.nome !== "string" || !produto.nome.trim() ||
+                !["string", "number"].includes(typeof produto.preco) ||
+                String(produto.preco).trim() === "" || !Number.isFinite(Number(produto.preco)) ||
+                Number(produto.preco) < 0 || !Number.isFinite(Number(produto.preco) * quantidade)) {
+                throw new Error("Resposta inválida de Produtos");
             }
-        );
+        } catch (erro) {
+            if (erro.response?.status === 404) {
+                return res.status(400).json({ erro: "Produto não encontrado" });
+            }
+            return res.status(503).json({ erro: "Serviço de Produtos indisponível" });
+        }
 
-        const produto = resposta.data;
-        const total = produto.preco * quantidade;
-
-        const resultado = await db.query(
-            `INSERT INTO pedidos (
-        produto_id,
-        nome_produto,
-        preco_unitario,
-        quantidade,
-        total
-      )
-      VALUES ($1, $2, $3, $4, $5)
-      RETURNING *`,
-            [
-                produto.id,
-                produto.nome,
-                produto.preco,
+        try {
+            const preco = Number(produto.preco);
+            const pedido = await model.create({
+                produto_id: produto.id,
+                nome_produto: produto.nome,
+                preco_unitario: preco,
                 quantidade,
-                total
-            ]
-        );
-
-        res.status(201).json(resultado.rows[0]);
-    } catch (erro) {
-        if (erro.response?.status === 404) {
-            return res.status(400).json({
-                erro: "Produto não encontrado"
+                total: Math.round((preco * quantidade + Number.EPSILON) * 100) / 100
             });
+            res.status(201).json(pedido);
+        } catch (erro) {
+            res.status(500).json({ erro: "Erro ao criar pedido" });
         }
+    });
 
-        if (erro.code === "ECONNREFUSED" || erro.code === "ECONNABORTED") {
-            return res.status(503).json({
-                erro: "Serviço de Produtos indisponível"
-            });
+    app.get("/pedidos/:id", async (req, res) => {
+        if (!/^[a-f\d]{24}$/i.test(req.params.id)) {
+            return res.status(400).json({ erro: "ID de pedido inválido" });
         }
-
-        return res.status(500).json({
-            erro: "Erro ao criar pedido"
-        });
-    }
-});
-
-/*app.get("/pedidos/:id", (req, res) => {
-    const pedido = pedidos.find(
-        p => p.id === Number(req.params.id)
-    );
-
-    if (!pedido) {
-        return res.status(404).json({
-            erro: "Pedido não encontrado"
-        });
-    }
-
-    res.json(pedido);
-});*/
-
-app.get("/pedidos/:id", async (req, res) => {
-    try {
-        const resultado = await db.query(
-            "SELECT * FROM pedidos WHERE id = $1",
-            [req.params.id]
-        );
-
-        const pedido = resultado.rows[0];
-
-        if (!pedido) {
-            return res.status(404).json({
-                erro: "Pedido não encontrado"
-            });
+        try {
+            const pedido = await model.findById(req.params.id);
+            if (!pedido) return res.status(404).json({ erro: "Pedido não encontrado" });
+            res.json(pedido);
+        } catch (erro) {
+            res.status(500).json({ erro: "Erro ao buscar pedido" });
         }
-
-        res.json(pedido);
-    } catch (erro) {
-        res.status(500).json({
-            erro: "Erro ao buscar pedido"
-        });
-    }
-});
-
-app.use(express.json());
-
-async function criarTabela() {
-    await db.query(`
-        CREATE TABLE IF NOT EXISTS pedidos (
-        id SERIAL PRIMARY KEY,
-        produto_id INTEGER NOT NULL,
-        nome_produto VARCHAR(100) NOT NULL,
-        preco_unitario NUMERIC(10, 2) NOT NULL,
-        quantidade INTEGER NOT NULL,
-        total NUMERIC(10, 2) NOT NULL
-        )
-    `);
-
-    console.log("Tabela de pedidos pronta");
+    });
+    return app;
 }
 
-criarTabela();
+if (require.main === module) {
+    const port = process.env.PORT || 3002;
+    connectDB().then(async () => {
+        await Pedido.init();
+        criarApp().listen(port, () => console.log(`Pedidos rodando na porta ${port}`));
+    }).catch(erro => {
+        console.error("Erro ao iniciar Pedidos:", erro.message);
+        process.exit(1);
+    });
+}
 
-app.listen(3002, () => {
-    console.log("Pedidos rodando na porta 3002");
-});
+module.exports = { criarApp, Pedido };
